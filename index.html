@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Christmas Doom</title>
+<meta name="claude:search" content="Christmas Doom is a 3D first-person shooter in the style of 1990s Doom, set at a snowbound North Pole at night. The player fights possessed gingerbread men, elves, nutcrackers, reindeer and snowmen across three levels with candy-themed guns, finds coloured bells to open doors, and faces Krampus. Red enamel and gold HUD, carol metal soundtrack, mouse and keyboard or touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <div id="dirs"></div>
+  <div id="msgs" role="status"></div>
+  <div id="banner"></div>
+  <div id="boss" hidden><span>Krampus</span><div><i id="bossBar"></i></div></div>
+  <canvas id="map" hidden></canvas>
+  <div id="bar">
+    <div class="cell big"><b id="ammo">50</b><span id="ammoName">Peppermints</span></div>
+    <div class="cell big"><b id="hp">100</b><span>Health</span></div>
+    <div class="cell arms"><div id="arms"></div><span id="weaponName">Peppermint pistol</span></div>
+    <canvas id="face" width="192" height="192" aria-hidden="true"></canvas>
+    <div class="cell big"><b id="armor">0</b><span>Armour</span></div>
+    <div class="cell keys"><i id="key_red"></i><i id="key_green"></i><span>Bells</span></div>
+    <dl class="cell stock"><dt>Mint</dt><dd id="n_pep">0</dd><dt>Crackers</dt><dd id="n_crk">0</dd><dt>Baubles</dt><dd id="n_bau">0</dd><dt>Stardust</dt><dd id="n_sta">0</dd></dl>
+  </div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button data-k="fire" class="fire">Fire</button><button data-k="Space" class="jump">Jump</button><button data-k="KeyE" class="use">Use</button><button data-k="next" class="next">Swap</button><button data-k="KeyP" class="menu">Pause</button><button data-k="KeyM" class="mapb">Map</button>
+</div>
+
+<main>
+  <section id="loading" class="screen">
+    <div class="card"><h2 id="loadName">Christmas Doom</h2><p id="loadText">Stoking the workshop fires.</p><div class="load"><i id="loadBar"></i></div></div>
+  </section>
+
+  <section id="title" class="screen" hidden>
+    <div class="hero">
+      <h1><span>Christmas</span>Doom</h1>
+      <p>Krampus has the North Pole. The toys have turned. You are Santa, and you are out of patience.</p>
+      <div class="row"><h3>Difficulty</h3><div id="diffs" class="opts"></div></div>
+      <div class="row" id="levelRow" hidden><h3>Start at</h3><div id="levels" class="opts"></div></div>
+      <button id="start" class="go">Start the slaying</button>
+      <p class="keys mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <kbd>Mouse</kbd> aim and fire <kbd>Shift</kbd> run <kbd>Space</kbd> jump <kbd>1</kbd>–<kbd>6</kbd> weapons <kbd>E</kbd> use <kbd>Tab</kbd> map</p>
+      <p class="keys fingers">Left thumb moves, right thumb aims. Doors open as you reach them. Best played in landscape.</p>
+    </div>
+  </section>
+
+  <section id="pause" class="screen" hidden>
+    <div class="card"><h2>Paused</h2>
+      <label>Sound <input type="range" id="vSfx" min="0" max="1" step="0.05"></label>
+      <label>Music <input type="range" id="vMus" min="0" max="1" step="0.05"></label>
+      <label>Look speed <input type="range" id="vSens" min="0.3" max="2.5" step="0.1"></label>
+      <label>Graphics: <span id="qName">High</span> <input type="range" id="vQual" min="0" max="2" step="1"></label>
+      <button id="resume" class="go">Resume</button><button id="restart">Restart level</button><button id="quit">Quit to title</button></div>
+  </section>
+
+  <section id="dead" class="screen" hidden>
+    <div class="card"><h2>You have been unwrapped</h2><p>You will restart this level with what you carried in.</p><button id="retry" class="go">Try again</button><button id="quit2">Quit to title</button></div>
+  </section>
+
+  <section id="inter" class="screen" hidden>
+    <div class="card wide"><h2 id="interName"></h2><p id="interText"></p>
+      <dl class="stats"><div><dt>Kills</dt><dd id="sKills"></dd></div><div><dt>Items</dt><dd id="sItems"></dd></div><div><dt>Secrets</dt><dd id="sSecrets"></dd></div><div><dt>Time</dt><dd id="sTime"></dd></div></dl>
+      <button id="next" class="go"></button></div>
+  </section>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
