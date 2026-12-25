@@ -1,0 +1,11 @@
+{
+  "name": "christmasdoom",
+  "version": "1.0.0",
+  "description": "Christmas Doom: a festive first-person shooter for the browser",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
