@@ -182,7 +182,7 @@ function hearth() {
   Object.assign(L, {
     intro: 'The coal seams under the Pole are burning. He is waiting at the bottom of them.',
     song: 'carol', start: { x: 24.5, z: 46.4, yaw: 0 },
-    ambient: [0.1, 0.085, 0.12], skyLight: [0.24, 0.15, 0.17], moon: 2.1, moonColor: 0xffb088, fog: [0.07, 0.022, 0.022], fogD: 0.011, sky: 'ember', embers: true,
+    ambient: [0.1, 0.085, 0.12], skyLight: [0.24, 0.15, 0.17], moon: 2.1, moonColor: 0xffb088, fog: [0.07, 0.022, 0.022], fogD: 0.011, haze: 0.008, sky: 'ember', embers: true,
   });
   const hell = { wall: 'hell', floor: 'stone', ceil: 'hell', step: 'hell' };
   g.rect(22, 43, 5, 5, { f: 0, c: 4, ...hell });

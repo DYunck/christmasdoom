@@ -1,10 +1,13 @@
 // Shared shaders. Static level surfaces carry baked light per vertex; everything that
 // moves reads the same bake back from a probe texture, so both sit in the same light.
 import * as THREE from 'three';
-import { texset, branchTexture } from './textures.js';
+import { texset, SCALE, branchTexture } from './textures.js';
 
 const black = new THREE.DataTexture(new Uint8Array([90, 90, 100, 255]), 1, 1); black.needsUpdate = true;
-export const U = { uTime: { value: 0 }, uProbe: { value: black }, uProbeD: { value: black }, uPS: { value: new THREE.Vector2(1, 1) } };
+export const U = { uTime: { value: 0 }, uProbe: { value: black }, uProbeD: { value: black }, uPS: { value: new THREE.Vector2(1, 1) }, uDetail: { value: 1 } };
+// Relief depth in metres (parallax) and how mirror-like each floor is (screen-space reflections)
+const RELIEF = { cobble: 0.06, brick: 0.035, cliff: 0.14, logs: 0.09, stone: 0.04, hell: 0.1, wood: 0.015, planks: 0.012, ginger: 0.03 };
+const MIRROR = { checker: 0.75, ice: 0.85, planks: 0.4, metal: 0.45, stone: 0.3, cobble: 0.3, giftR: 0.3, cocoa: 0.6 };
 
 const NOISE = /* glsl */`
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -23,22 +26,35 @@ const WP_V = /* glsl */`
  vWP=(modelMatrix*wpT).xyz;`;
 
 export function levelMaterial(name) {
-  const t = texset(name), liquid = name === 'lava' || name === 'cocoa', snow = name === 'snow';
+  const t = texset(name), liquid = name === 'lava' || name === 'cocoa', snow = name === 'snow', relief = (RELIEF[name] || 0) / SCALE[name], mirror = MIRROR[name] || 0, puddle = name === 'cobble' || name === 'stone';
   const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughnessMap: t.orm, metalnessMap: t.orm, roughness: 1, metalness: 1 });
-  const em = { lava: '3.2', hell: '2.0', cocoa: '1.6' }[name];
+  const em = { lava: '1.9', hell: '2.0', cocoa: '1.6' }[name];
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 aLight; attribute vec3 aDir; varying vec4 vBL; varying vec3 vBD; varying vec3 vWP; uniform float uTime;`)
-      .replace('#include <project_vertex>', `${WP_V} vBL=aLight; vBD=aDir;
+      attribute vec4 aLight; attribute vec3 aDir; varying vec4 vBL; varying vec3 vBD; varying vec3 vWP,vWN; uniform float uTime;`)
+      .replace('#include <project_vertex>', `${WP_V} vWN=normal; vBL=aLight; vBD=aDir;
       ${liquid ? `transformed.y+=sin(vWP.x*1.3+uTime*1.1)*.035+sin(vWP.z*1.7-uTime*.9)*.035;
       vec2 fl=vec2(sin(vWP.z*.35+uTime*.23),cos(vWP.x*.3+uTime*.19))*.12+uTime*.012; vMapUv+=fl; vNormalMapUv+=fl; vRoughnessMapUv+=fl; vMetalnessMapUv+=fl;` : ''}
       #include <project_vertex>`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vBL; varying vec3 vBD; varying vec3 vWP; uniform float uTime;`)
+      varying vec4 vBL; varying vec3 vBD; varying vec3 vWP,vWN; uniform float uTime,uDetail;`)
       .replace('void main() {', `${NOISE}\nvoid main() {`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <map_fragment>', `vec2 pUv=vMapUv,dUx=dFdx(vMapUv),dUy=dFdy(vMapUv); float vd=length(vViewPosition);
+      ${relief ? `if(uDetail>.5&&vd<16.){ // parallax occlusion: walk the view ray down through the height field
+        mat3 tf=getTangentFrame(-vViewPosition,normalize(vNormal),vMapUv); vec3 V=normalize(vViewPosition),vt=vec3(dot(tf[0],V),dot(tf[1],V),max(dot(tf[2],V),.18));
+        float ns=mix(20.,8.,vt.z),ly=1./ns,cd=0.; vec2 st=vt.xy/vt.z*${relief.toFixed(5)}*smoothstep(16.,9.,vd)*ly; float h=1.-textureGrad(normalMap,pUv,dUx,dUy).a,ph=h; float jt=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); pUv-=st*jt; cd+=ly*jt;
+        for(int i=0;i<20;i++){ if(cd>=h)break; pUv-=st; cd+=ly; ph=h; h=1.-textureGrad(normalMap,pUv,dUx,dUy).a; }
+        float af=h-cd,bf=ph-cd+ly; pUv+=st*clamp(af/(af-bf-1e-5),0.,1.); }` : ''}
+      float up=step(.9,vWN.y),pud=0.; vec4 tN=textureGrad(normalMap,pUv,dUx,dUy),tM=textureGrad(roughnessMap,pUv,dUx,dUy); diffuseColor*=textureGrad(map,pUv,dUx,dUy);
+      ${puddle ? `pud=up*uDetail*smoothstep(.5,.6,n3(vWP*.42+3.)*.75+n3(vWP*1.7)*.25+(.5-tN.a)*.22); diffuseColor.rgb*=1.-.52*pud-.18*up*uDetail;` : ''}
       diffuseColor.rgb*=.78+.44*n3(vWP*.55)*(.6+.4*n3(vWP*2.1));`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor=mix(tM.g*(1.-${puddle ? '.35*up*uDetail' : '0.'}),.035,pud);`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=tM.b;')
+      .replace('#include <normal_fragment_maps>', `vec3 mN=tN.xyz*2.-1.; mN.xy*=normalScale*(1.-pud*.97); normal=normalize(tbn*mN);
+      if(uDetail>.5&&vd<7.)normal=normalize(mix(normal,bump(normal,n3(vWP*48.)*${liquid || name === 'ice' || name === 'checker' ? '.0003' : '.0018'},faceDirection),(1.-pud)*smoothstep(7.,2.,vd)));`)
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      gl_FragColor.a=1.-up*max(${mirror.toFixed(2)}*(1.-roughnessFactor*.75),pud*.95); // read back by the reflection pass`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       float bl=dot(vBL.rgb,vec3(.3,.6,.1)); float eo=vBL.a*clamp(bl*1.3+.12,0.,1.);
       reflectedLight.indirectDiffuse*=eo; reflectedLight.indirectSpecular*=eo;
@@ -49,9 +65,9 @@ export function levelMaterial(name) {
       reflectedLight.indirectSpecular+=vBL.rgb*pow(max(dot(normal,Hb),0.),se)*(se+8.)*.045*dn*(1.-roughnessFactor*.8)*material.specularColorBlended;
       ${snow ? `float gl=step(.9965,h31(floor(vWP*70.)+floor(cameraPosition*3.)*.0))*pow(max(dot(normalize(normal+vec3(h31(floor(vWP*70.)+7.)-.5,h31(floor(vWP*70.)+3.)-.5,0.)),geometryViewDir),0.),3.);
       reflectedLight.directSpecular+=gl*(vBL.rgb*3.+.25)*smoothstep(14.,2.,length(vViewPosition));` : ''}
-      ${em ? `totalEmissiveRadiance+=diffuseColor.rgb*diffuseColor.rgb*texture2D(roughnessMap,vRoughnessMapUv).r*${em}*(.75+.35*n3(vWP*.8+uTime*.35));` : ''}`);
+      ${em ? `totalEmissiveRadiance+=diffuseColor.rgb*diffuseColor.rgb*tM.r*${em}*(.75+.35*n3(vWP*.8+uTime*.35));` : ''}`);
   };
-  m.customProgramCacheKey = () => `lvl${liquid}${snow}${em}`;
+  m.customProgramCacheKey = () => `lvl${name}`;
   return m;
 }
 
@@ -69,7 +85,8 @@ const PROBE = /* glsl */`
   #endif
   float wr=dot(normal,Lv)*.5+.5; reflectedLight.indirectDiffuse+=pc*mix(1.,wr*wr*2.,dn)*material.diffuseContribution;
   vec3 Hb=normalize(Lv+geometryViewDir); float se=mix(260.,5.,sqrt(roughnessFactor));
-  reflectedLight.indirectSpecular+=pc*pow(max(dot(normal,Hb),0.),se)*(se+8.)*.05*dn*(1.-roughnessFactor*.8)*material.specularColorBlended;`;
+  reflectedLight.indirectSpecular+=pc*pow(max(dot(normal,Hb),0.),se)*(se+8.)*.05*dn*(1.-roughnessFactor*.8)*material.specularColorBlended;
+  float rim=pow(1.-max(dot(normal,geometryViewDir),0.),3.5); reflectedLight.indirectSpecular+=pc*rim*(.35+.65*wr)*.55;`;
 
 // Patterns, stored in aMat.w
 export const P = { plain: 0, knit: 1, cookie: 2, fur: 3, snow: 4, wood: 5, candy: 6, ember: 7, stone: 8 };
