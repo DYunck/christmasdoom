@@ -79,7 +79,9 @@ export const FinalShader = {
   vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform float uTime,uHurt,uGood,uRage,uLow,uFade;
   float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-  void main(){ vec2 p=v-.5; float r=dot(p,p); vec2 o=p*r*(.006+uHurt*.03+uRage*.02); vec3 c=vec3(texture2D(tDiffuse,v+o).r,texture2D(tDiffuse,v).g,texture2D(tDiffuse,v-o).b);
+  void main(){ vec2 p=v-.5; float r=dot(p,p); vec2 o=p*r*(.003+uHurt*.03+uRage*.02); vec3 c=vec3(texture2D(tDiffuse,v+o).r,texture2D(tDiffuse,v).g,texture2D(tDiffuse,v-o).b);
+    vec2 px=1./vec2(textureSize(tDiffuse,0)); vec3 a=texture2D(tDiffuse,v+vec2(px.x,0.)).rgb,b=texture2D(tDiffuse,v-vec2(px.x,0.)).rgb,d=texture2D(tDiffuse,v+vec2(0.,px.y)).rgb,e4=texture2D(tDiffuse,v-vec2(0.,px.y)).rgb;
+    vec3 lo=min(c,min(min(a,b),min(d,e4))),hi=max(c,max(max(a,b),max(d,e4))); c=clamp(c+(c*4.-a-b-d-e4)*.16,lo,hi); // sharpen without halos
     c=mix(c,c*c*(3.-2.*c),.32); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.1); c=mix(c,c*vec3(.93,.99,1.09),(1.-l)*.5); c*=1.-r*.72;
     float e=smoothstep(.08,.5,r); c=mix(c,vec3(.62,.0,.02),clamp(e*(uHurt*1.1+uLow*(.32+.16*sin(uTime*5.)))+uHurt*.16,0.,.85)); c+=vec3(.9,.65,.2)*uGood*(.05+e*.35); c=mix(c,c*vec3(1.25,1.02,.62),uRage*.7);
     c+=(h(v*917.+fract(uTime))-.5)*.022; gl_FragColor=vec4(c*(1.-uFade),1.); }`,

@@ -39,6 +39,7 @@ Ordinary doors open as you approach. Red and green doors need the matching bell.
 | `src/levels.js`, `src/grid.js` | level layouts; collision, ray casting, pathfinding |
 | `src/world.js` | builds geometry, bakes lighting, places props and doors |
 | `src/realism.js` | reflections, lit haze and contact shadows |
+| `src/dynres.js` | picks the drawing resolution for the screen and frame rate |
 | `src/texgen.js`, `src/texworker.js`, `src/textures.js`, `src/materials.js` | procedural PBR textures and shaders |
 | `src/geo.js`, `src/models.js`, `src/props.js` | enemies, weapons, pickups, scenery |
 | `src/enemies.js` | enemy and boss behaviour |

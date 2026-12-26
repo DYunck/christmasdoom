@@ -10,6 +10,7 @@ import { buildWorld, MOON, shared } from './world.js';
 import { U, uberMaterial, makeEnv, glowMaterial } from './materials.js';
 import { loadTextures, texOpt } from './textures.js';
 import { RealismPass } from './realism.js';
+import { DynRes, pixelRatio } from './dynres.js';
 import { weaponModel, itemModel, projModel, enemyModel } from './models.js';
 import { Enemy, TYPES } from './enemies.js';
 import { FX, FinalShader } from './fx.js';
@@ -52,9 +53,8 @@ const vmLight = new THREE.PointLight(0xffa050, 0, 4, 1.5); vmLight.position.set(
 const uVM = { value: new THREE.Color(0.3, 0.3, 0.3) }, vmMat = uberMaterial({ viewmodel: true, uVM });
 const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), composer = new EffectComposer(renderer, rt), rp = new RealismPass(scene, camera), rv = new RenderPass(vmScene, vmCam), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.65, 0.95), final = new ShaderPass(FinalShader);
 rv.clear = false; rv.clearDepth = true; composer.addPass(rp); composer.addPass(rv); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(final); const FU = final.uniforms;
-const fx = new FX(scene); let scale = store.get('scale', 1), quality = store.get('quality', matchMedia('(pointer:coarse)').matches ? 1 : 2);
-const dprCap = () => Math.min(devicePixelRatio || 1, [0.8, 1.15, 1.5, 2][quality]);
-function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; const r = Math.max(0.35, dprCap() * scale); renderer.setPixelRatio(r); renderer.setSize(w, h, false); composer.setPixelRatio(r); composer.setSize(w, h); const a = w / h; camera.aspect = vmCam.aspect = a; camera.fov = a < 1 ? 84 : 74; vmCam.fov = a < 1 ? 78 : 56; camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix(); const u = h * r / 2 / Math.tan(camera.fov * Math.PI / 360); fx.add_.mat.uniforms.uH.value = fx.alpha.mat.uniforms.uH.value = u; }
+const fx = new FX(scene); const coarse = matchMedia('(pointer:coarse)').matches, dyn = new DynRes(); let quality = store.get('quality', coarse ? 1 : 2);
+function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; const r = Math.max(0.35, pixelRatio(quality, w, h, devicePixelRatio || 1, coarse) * dyn.scale); renderer.setPixelRatio(r); renderer.setSize(w, h, false); composer.setPixelRatio(r); composer.setSize(w, h); const a = w / h; camera.aspect = vmCam.aspect = a; camera.fov = a < 1 ? 84 : 74; vmCam.fov = a < 1 ? 78 : 56; camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix(); const u = h * r / 2 / Math.tan(camera.fov * Math.PI / 360); fx.add_.mat.uniforms.uH.value = fx.alpha.mat.uniforms.uH.value = u; }
 function applyQuality() { rp.level = Math.max(0, quality - 1); U.uDetail.value = quality > 1 ? 1 : 0; bloom.enabled = quality > 0; moon.castShadow = quality > 0; const s = [1024, 1024, 2048, 4096][quality]; if (moon.shadow.mapSize.x !== s) { moon.shadow.mapSize.set(s, s); moon.shadow.map?.dispose(); moon.shadow.map = null; } resize(); }
 addEventListener('resize', resize); const envs = {};
 
@@ -213,7 +213,7 @@ function updateLights(dt, cx, cz) {
 function finish() { if (G.done) return; G.done = true; G.state = 'inter'; In.opt.active = false; In.unlock(); play('power'); const last = G.level === LEVELS.length - 1, t = Math.floor(G.t0), pc = (a, b) => (b ? `${Math.round(Math.min(a / b, 1) * 100)}%` : '100%'); $('interName').textContent = last ? 'Christmas is saved' : `${G.L.name} cleared`; $('interText').textContent = last ? 'Krampus is ash and tinsel. The workshop lights come back on one by one, and somewhere above the snow a sleigh takes off, only slightly on fire.' : 'The magic chimney pulls you through.'; $('sKills').textContent = pc(G.kills, G.total); $('sItems').textContent = pc(G.got, G.itemsN); $('sSecrets').textContent = `${G.found} of ${G.grid.secrets}`; $('sTime').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; $('next').textContent = last ? 'Back to title' : `Enter ${LEVELS[G.level + 1]().name}`; if (!last) store.set('open', Math.max(store.get('open', 0), G.level + 1)); show('inter'); if (!last) music('carol', true); }
 
 // ---------------------------------------------------------------- loop
-let prev = 0, slow = 0, frames = 0, acc = 0;
+let prev = 0, frames = 0, acc = 0;
 function tick(dt) {
   const p = G.player, g = G.grid; G.time += dt; G.t0 += dt; if ((G.flowT -= dt) < 0) { G.flowT = 0.22; g.flow(g.cellAt(p.x, p.z), G.flow, { canOpen: D => D.open > 0.5 || (!D.key && !D.secret), blocked: G.navBlock, maxDist: 60 }); H.explore(G); }
   updatePlayer(dt); updateDoors(dt); for (const e of G.enemies) if (e.alive) e.update(dt); G.enemies = G.enemies.filter(e => e.alive); updateShots(dt); for (let i = G.timers.length - 1; i >= 0; i--) { const t = G.timers[i]; if ((t.t -= dt) < 0) { G.timers.splice(i, 1); t.f(); if (!G.world) return; } }
@@ -221,7 +221,7 @@ function tick(dt) {
 function frame(now) {
   requestAnimationFrame(frame); const raw = Math.min(0.25, (now - prev) / 1000 || 0.016), dt = Math.min(raw, 0.045); prev = now; if (G.state === 'load' || !G.world) return;
   // Dynamic resolution: trade pixels for frame rate. Must run before drawing, since resizing blanks the canvas.
-  acc += raw; frames++; if (acc > 1.4) { const ms = acc / frames * 1000; if (document.visibilityState === 'visible' && G.state !== 'pause') { if (ms > 23 && scale > 0.5) { if (++slow > 1) { scale = Math.max(0.5, scale * 0.85); slow = 0; store.set('scale', scale); resize(); } } else { slow = 0; if (ms < 12 && scale < 1) { scale = Math.min(1, scale * 1.08); store.set('scale', scale); resize(); } } } acc = frames = 0; }
+  acc += raw; frames++; if (acc > 1.4) { const ms = acc / frames * 1000; if (document.visibilityState === 'visible' && G.state !== 'pause') { if (dyn.update(ms)) resize(); } acc = frames = 0; }
   step(dt);
 }
 function step(dt) {
@@ -246,9 +246,9 @@ const kit = n => { const p = newPlayer(); if (n > 0) { p.has[2] = p.has[3] = tru
 $('start').onclick = () => { G.diff = DIFF[diff]; start(pickL, kit(pickL)); }; $('resume').onclick = resume; $('quit').onclick = $('quit2').onclick = () => title(); $('restart').onclick = () => { suspend(false); start(G.level, JSON.parse(JSON.stringify(G.entry))); }; $('retry').onclick = () => start(G.level, JSON.parse(JSON.stringify(G.entry)));
 $('next').onclick = () => { if (G.level === LEVELS.length - 1) { pickL = 0; title(); return; } const p = G.player; p.hp = Math.max(p.hp, 75); start(G.level + 1, p); };
 const bind = (id, v, f) => { const e = $(id); e.value = v; e.oninput = () => f(+e.value); }; volumes.sfx = store.get('sfx', 0.8); volumes.music = store.get('music', 0.55); In.opt.sens = store.get('sens', 1); const QN = ['Low', 'Medium', 'High', 'Ultra'];
-bind('vSfx', volumes.sfx, v => { setVolume(v); store.set('sfx', v); }); bind('vMus', volumes.music, v => { setVolume(undefined, v); store.set('music', v); }); bind('vSens', In.opt.sens, v => { In.opt.sens = v; store.set('sens', v); }); bind('vQual', quality, v => { quality = v; store.set('quality', v); scale = 1; applyQuality(); $('qName').textContent = QN[v]; }); $('qName').textContent = QN[quality];
+bind('vSfx', volumes.sfx, v => { setVolume(v); store.set('sfx', v); }); bind('vMus', volumes.music, v => { setVolume(undefined, v); store.set('music', v); }); bind('vSens', In.opt.sens, v => { In.opt.sens = v; store.set('sens', v); }); bind('vQual', quality, v => { quality = v; store.set('quality', v); dyn.reset(); applyQuality(); $('qName').textContent = QN[v]; }); $('qName').textContent = QN[quality];
 In.on.lockLost = pause; In.on.wheel = d => G.state === 'play' && cycle(d);
 In.on.press = c => { if (G.state === 'pause' && c === 'KeyP') return resume(); if (G.state !== 'play') return; if (/^Digit[1-6]$/.test(c)) selectWeapon(+c[5] - 1); else if (c === 'KeyE' || c === 'KeyF') use(); else if (c === 'KeyQ') cycle(-1); else if (c === 'next') cycle(1); else if (c === 'Tab' || c === 'KeyM') $('map').hidden = !$('map').hidden; else if (c === 'Escape' || c === 'KeyP') pause(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-texOpt.size = quality > 1 ? 1024 : 512; texOpt.aniso = Math.min(quality > 1 ? 16 : 4, renderer.capabilities.getMaxAnisotropy());
+texOpt.size = quality > 1 ? 1024 : 512; texOpt.aniso = Math.min(quality > 1 ? 16 : 8, renderer.capabilities.getMaxAnisotropy());
 applyQuality(); title(true).then(() => requestAnimationFrame(frame)).catch(e => { console.error(e); $('loadText').textContent = `The workshop could not be built: ${e.message}`; });
